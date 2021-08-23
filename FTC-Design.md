@@ -63,3 +63,37 @@ f4 = (\f1. (\f2. \f3. f2_f3_smth) f1_smth2 f1_smth3) expr1
 -- which is slightly better for BLC coding... but probably not worth the effort;
 -- human can (and should) hand-optimize various aspects anyway
 ```
+
+## NBE-based normalizer
+
+* Supplied by reddit user Noughtmare
+* Claims to rely on the laziness of NBEEnv
+
+```
+data ULC = Var !Int | Lam ULC | App ULC ULC
+  deriving (Show, Eq, Generic)
+data NBEVal = VFree !Int | VVar !Int | VApp !NBEVal !NBEVal | VLam !NBEClosure
+  deriving Show
+data NBEClosure = Closure !NBEEnv !ULC deriving Show
+data NBEEnv = EEmpty | ECons NBEVal NBEEnv deriving Show
+semanticNBE e = quote 1 (eval EEmpty e) where
+  ($$) :: NBEClosure -> NBEVal -> NBEVal
+  ($$) (Closure env t) u = eval (ECons u env) t
+  elookup :: Int -> NBEEnv -> NBEVal
+  elookup i EEmpty = VFree i
+  elookup 1 (ECons x _) = x
+  elookup n (ECons _ xs) = elookup (n-1) xs
+  eval :: NBEEnv -> ULC -> NBEVal
+  eval env = \case
+    Var i -> elookup i env
+    Lam t -> VLam (Closure env t)
+    App t u -> case (eval env t, eval env u) of
+      (VLam t, u) -> t $$ u
+      (t, u) -> VApp t u
+  quote :: Int -> NBEVal -> ULC
+  quote l = \case
+    VFree i -> Var i
+    VVar i -> Var (l - i)
+    VLam t -> Lam (quote (l + 1) (t $$ VVar l))
+    VApp t u -> App (quote l t) (quote l u)
+```
